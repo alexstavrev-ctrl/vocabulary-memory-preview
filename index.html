@@ -995,7 +995,8 @@ function trackNode(node,...connections){
 
       // Browsers keep resume() pending until a tap allows sound. Call it right
       // away (inside the tap) but never wait on it for long, so a blocked
-      // start can't hold the word queue and freeze the board.
+      // start can't hold the word queue and freeze the board. Three seconds
+      // still lets a slow speaker (AirPlay, Bluetooth) finish starting.
       function resumeWithin(ms) {
         const context = state.audioContext;
         if (!context || !["suspended","interrupted"].includes(context.state)) return Promise.resolve();
@@ -1008,7 +1009,7 @@ function trackNode(node,...connections){
       async function initializeAudio() {
         if(disposed)return;
         if (state.audioInitialized) {
-          await resumeWithin(600);
+          await resumeWithin(3000);
           return;
         }
 
@@ -1021,7 +1022,7 @@ function trackNode(node,...connections){
             state.audioInput = null;
             state.audioMaster = null;
           }
-          await resumeWithin(600);
+          await resumeWithin(3000);
         }
         state.audioInitialized = !!state.audioContext;
       }
