@@ -993,12 +993,22 @@ function trackNode(node,...connections){
         }
       }
 
+      // Browsers keep resume() pending until a tap allows sound. Call it right
+      // away (inside the tap) but never wait on it for long, so a blocked
+      // start can't hold the word queue and freeze the board.
+      function resumeWithin(ms) {
+        const context = state.audioContext;
+        if (!context || !["suspended","interrupted"].includes(context.state)) return Promise.resolve();
+        let resumed, timer;
+        try { resumed = Promise.resolve(context.resume()).catch(() => {}); } catch { resumed = Promise.resolve(); }
+        return Promise.race([resumed, new Promise(resolve => { timer = setTimeout(resolve, ms); })])
+          .finally(() => clearTimeout(timer));
+      }
+
       async function initializeAudio() {
         if(disposed)return;
         if (state.audioInitialized) {
-          if (["suspended","interrupted"].includes(state.audioContext?.state)) {
-            try { await state.audioContext.resume(); } catch {}
-          }
+          await resumeWithin(600);
           return;
         }
 
@@ -1006,14 +1016,12 @@ function trackNode(node,...connections){
         if (AudioContextClass) {
           try {
             state.audioContext = new AudioContextClass();
-            if (state.audioContext.state === "suspended") {
-              await state.audioContext.resume();
-            }
           } catch {
             state.audioContext = null;
             state.audioInput = null;
             state.audioMaster = null;
           }
+          await resumeWithin(600);
         }
         state.audioInitialized = !!state.audioContext;
       }
@@ -1465,6 +1473,8 @@ function configure(values){
 }
 async function init(){
  if(disposed)return;
+ // A tap must reach resume() itself, even while an earlier start is still waiting.
+ if(initPromise)void resumeWithin(0);
  if(!initPromise)initPromise=initializeAudio().finally(()=>{initPromise=null;});
  await initPromise;await Promise.all([preloadRecordings(),preloadCelebrations()]);updateGain();
 }
